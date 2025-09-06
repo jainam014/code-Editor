@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Offline Code Editor — Vanilla JS</title>
+  <style>
+    :root{
+      --bg:#0f1220;--panel:#161a2a;--panel-2:#111526;--text:#e7e9ee;--muted:#9aa1b6;
+      --accent:#6aa2ff;--accent-2:#a6ffce;--danger:#ff6a6a;--ok:#9bff6a;--warn:#ffd36a;
+      --radius:14px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji"}
+    .app{display:grid;grid-template-rows:auto 1fr; height:100%;}
+    .topbar{display:flex;gap:12px;align-items:center;padding:10px 12px;background:linear-gradient(180deg,#171b2d,#12162a);border-bottom:1px solid #222741;position:sticky;top:0;z-index:3}
+    .title{font-weight:600;letter-spacing:.4px}
+    .spacer{flex:1}
+    select,button,input[type="file"]{background:var(--panel);color:var(--text);border:1px solid #2a2f4a;border-radius:10px;padding:8px 10px}
+    button{cursor:pointer}
+    button:hover{border-color:#3a4266}
+    button.primary{background:linear-gradient(180deg,#2a58ff,#2246c7);border-color:#2a58ff}
+    button.danger{background:linear-gradient(180deg,#ff3b3b,#c92b2b);border-color:#ff3b3b}
+    .layout{display:grid;grid-template-columns:1.1fr .9fr;gap:10px;padding:10px;height:calc(100vh - 58px)}
+    .left{display:grid;grid-template-rows:auto 1fr;gap:10px;min-width:420px}
+    .tabbar{display:flex;gap:8px;background:var(--panel-2);padding:8px;border-radius:var(--radius)}
+    .tab{padding:6px 10px;border-radius:10px;background:#1a1f36;border:1px solid #242a48;cursor:pointer;color:var(--muted)}
+    .tab.active{background:#1f2542;color:var(--text);border-color:#3d4a86}
+    .editor{position:relative;height:100%;}
+    textarea{width:100%;height:100%;resize:none;background:#0b0f1e;color:#e8ebf5;border:1px solid #1c2140;border-radius:var(--radius);padding:12px 14px;font:13px/1.4 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+    .right{display:grid;grid-template-rows:1.1fr .9fr;gap:10px;min-width:360px}
+    .panel{background:var(--panel-2);border:1px solid #222741;border-radius:var(--radius);overflow:hidden;display:grid;grid-template-rows:auto 1fr}
+    .panel h3{margin:0;padding:8px 10px;border-bottom:1px solid #222741;background:#161a2a;font-size:12px;color:var(--muted);letter-spacing:.4px}
+    iframe{width:100%;height:100%;border:0;background:white}
+    .console{padding:10px;overflow:auto;font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+    .log{white-space:pre-wrap;margin:0 0 6px 0}
+    .log.info{color:var(--accent)}
+    .log.warn{color:var(--warn)}
+    .log.error{color:var(--danger)}
+    .log.ok{color:var(--ok)}
+    .row{display:flex;gap:8px;align-items:center}
+    .hint{color:var(--muted);font-size:12px}
+    .hidden{display:none}
+    .kbd{background:#111526;border:1px solid #2a2f4a;border-bottom-color:#1b1f33;border-radius:6px;padding:2px 6px;font-size:12px;color:#c7ceea}
+    @media (max-width:1100px){.layout{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="title">🛠️ Offline Code Editor</div>
+    <label class="hint">Project:</label>
+    <select id="projectSelect"></select>
+    <button id="newBtn">New</button>
+    <button id="renameBtn">Rename</button>
+    <button id="saveBtn" class="primary">Save <span class="hint">(Ctrl/Cmd+S)</span></button>
+    <button id="runBtn">Run <span class="hint">(Ctrl/Cmd+Enter)</span></button>
+    <button id="exportBtn">Export</button>
+    <label for="importInput" class="row" style="gap:6px;cursor:pointer"><input id="importInput" type="file" accept="application/json" class="hidden"/> <span>Import</span></label>
+    <button id="deleteBtn" class="danger">Delete</button>
+    <div class="spacer"></div>
+    <span class="hint">Autosaves while typing • Works fully offline</span>
+  </div>
+
+  <div class="layout">
+    <div class="left">
+      <div class="tabbar" id="tabbar">
+        <button class="tab active" data-tab="html">HTML</button>
+        <button class="tab" data-tab="css">CSS</button>
+        <button class="tab" data-tab="js">JS</button>
+      </div>
+      <div class="editor">
+        <textarea id="html" spellcheck="false" placeholder="&lt;!-- Write HTML here --&gt;\n&lt;h1&gt;Hello Offline!&lt;/h1&gt;" ></textarea>
+        <textarea id="css" class="hidden" spellcheck="false" placeholder="/* Write CSS here */\nbody{font-family:system-ui;padding:1rem} h1{color:#2246c7}"></textarea>
+        <textarea id="js" class="hidden" spellcheck="false" placeholder="// Write JS here\nconsole.log('Welcome to Offline Code Editor');"></textarea>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="panel">
+        <h3>Preview</h3>
+        <iframe id="preview" sandbox="allow-scripts allow-modals allow-pointer-lock allow-downloads"></iframe>
+      </div>
+      <div class="panel">
+        <h3>Console</h3>
+        <div id="console" class="console"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+  const htmlEl = $('#html');
+  const cssEl  = $('#css');
+  const jsEl   = $('#js');
+  const preview = $('#preview');
+  const consoleEl = $('#console');
+  const projectSelect = $('#projectSelect');
+
+  const STORAGE_KEY = 'offline_editor_projects_v1';
+  let state = { projects: [], currentId: null, autosaveTimer: null };
+
+  // --- Utilities ---
+  const uid = () => Math.random().toString(36).slice(2,10);
+  const now = () => new Date().toISOString();
+  const debounce = (fn, ms=500) => {
+    let t; return (...args)=>{ clearTimeout(t); t=setTimeout(()=>fn(...args), ms); };
+  };
+  const download = (filename, text) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+    a.download = filename; a.click(); URL.revokeObjectURL(a.href);
+  };
+
+  function log(type, msg){
+    const p = document.createElement('div');
+    p.className = 'log ' + type;
+    p.textContent = msg;
+    consoleEl.appendChild(p);
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+  function clearConsole(){ consoleEl.innerHTML=''; }
+
+  // --- Storage ---
+  function loadAll(){
+    try{ const raw = localStorage.getItem(STORAGE_KEY); if(raw){ state.projects = JSON.parse(raw);} }
+    catch(e){ console.warn(e); state.projects = []; }
+  }
+  function persist(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.projects));
+  }
+  function getCurrent(){ return state.projects.find(p=>p.id===state.currentId) || null; }
+
+  // --- Projects CRUD ---
+  function createProject(initial){
+    const p = Object.assign({
+      id: uid(),
+      name: 'Project ' + (state.projects.length+1),
+      html: '<h1>Hello Offline!</h1>\n<p>Edit HTML/CSS/JS and press Run.</p>',
+      css: 'body{font-family:system-ui;padding:1rem} h1{color:#2246c7}',
+      js: "console.log('Welcome to Offline Code Editor')",
+      updatedAt: now()
+    }, initial||{});
+    state.projects.unshift(p); // newest first
+    state.currentId = p.id;
+    persist();
+    refreshProjectSelect();
+    loadProjectIntoEditors(p);
+  }
+
+  function deleteCurrent(){
+    const idx = state.projects.findIndex(p=>p.id===state.currentId);
+    if(idx>=0){ state.projects.splice(idx,1); persist(); }
+    if(state.projects.length){ state.currentId = state.projects[0].id; }
+    else { createProject(); return; }
+    refreshProjectSelect();
+    loadProjectIntoEditors(getCurrent());
+  }
+
+  function renameCurrent(){
+    const p = getCurrent(); if(!p) return;
+    const name = prompt('Rename project:', p.name);
+    if(name && name.trim()){ p.name = name.trim(); p.updatedAt = now(); persist(); refreshProjectSelect(); }
+  }
+
+  function refreshProjectSelect(){
+    projectSelect.innerHTML = state.projects.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
+    if(state.currentId){ projectSelect.value = state.currentId; }
+  }
+
+  function loadProjectIntoEditors(p){
+    if(!p) return;
+    htmlEl.value = p.html; cssEl.value = p.css; jsEl.value = p.js;
+    clearConsole();
+    log('info', `Loaded \"${p.name}\"`);
+  }
+
+  function saveEditorsToCurrent(){
+    const p = getCurrent(); if(!p) return;
+    p.html = htmlEl.value; p.css = cssEl.value; p.js = jsEl.value; p.updatedAt = now();
+    persist();
+  }
+
+  const autosave = debounce(()=>{ saveEditorsToCurrent(); log('ok','Autosaved'); }, 800);
+
+  // --- Run in iframe ---
+  function run(){
+    saveEditorsToCurrent();
+    clearConsole();
+    const p = getCurrent(); if(!p) return;
+
+    const intercept = `\n<script>\n(function(){\n  function send(type, args){ parent.postMessage({__console:true,type, args:[...args].map(a=>{ try{return JSON.stringify(a);}catch(e){return String(a)} })}, '*'); }\n  ['log','info','warn','error'].forEach(fn=>{\n    const orig = console[fn];\n    console[fn] = function(){ send(fn, arguments); orig.apply(console, arguments); };\n  });\n  window.onerror = function(msg, src, line, col, err){ parent.postMessage({__console:true,type:'error', args:[String(msg)+' ['+line+':'+col+']']}, '*'); };\n})();\n<\/script>`;
+
+    const doc = `<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>${p.css}\n</style></head><body>\n${p.html}\n${intercept}\n<script>\ntry{\n${p.js}\n}catch(e){console.error(e.message)}\n<\/script>\n</body></html>`;
+
+    const blob = new Blob([doc], {type:'text/html'});
+    const url = URL.createObjectURL(blob);
+    preview.src = url;
+    // revoke after load to free memory
+    preview.onload = ()=> setTimeout(()=>URL.revokeObjectURL(url), 1000);
+    log('ok', 'Rendered preview');
+  }
+
+  // Receive console messages from iframe
+  window.addEventListener('message', (e)=>{
+    const d = e.data || {}; if(!d.__console) return;
+    const line = (d.args||[]).map(x=>{try{return JSON.parse(x);}catch{ return x; }}).map(String).join(' ');
+    log(d.type==='log'?'info':d.type, line);
+  });
+
+  // --- Tabs ---
+  $$('#tabbar .tab').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      $$('#tabbar .tab').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      ['html','css','js'].forEach(id=>$('#'+id).classList.add('hidden'));
+      const id = btn.dataset.tab; $('#'+id).classList.remove('hidden');
+      $('#'+id).focus();
+    });
+  });
+
+  // --- Buttons & Inputs ---
+  $('#newBtn').onclick = ()=> createProject();
+  $('#deleteBtn').onclick = ()=>{
+    if(confirm('Delete current project? This cannot be undone.')) deleteCurrent();
+  };
+  $('#renameBtn').onclick = renameCurrent;
+  $('#saveBtn').onclick = ()=>{ saveEditorsToCurrent(); log('ok','Saved'); };
+  $('#runBtn').onclick = run;
+  $('#exportBtn').onclick = ()=>{
+    const filename = 'offline-editor-projects-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';
+    download(filename, JSON.stringify(state.projects, null, 2));
+    log('ok','Exported to '+filename);
+  };
+  $('#importInput').addEventListener('change', (ev)=>{
+    const file = ev.target.files[0]; if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      try{
+        const arr = JSON.parse(reader.result);
+        if(Array.isArray(arr)){
+          // Merge by id; prefer imported
+          const byId = new Map(state.projects.map(p=>[p.id,p]));
+          arr.forEach(p=>byId.set(p.id,p));
+          state.projects = Array.from(byId.values());
+          persist(); refreshProjectSelect();
+          state.currentId = arr[0]?.id || state.projects[0]?.id || null;
+          loadProjectIntoEditors(getCurrent());
+          log('ok','Imported '+arr.length+' project(s)');
+        } else throw new Error('Invalid format');
+      }catch(err){ log('error','Import failed: '+err.message); }
+    };
+    reader.readAsText(file);
+  });
+
+  projectSelect.onchange = ()=>{ state.currentId = projectSelect.value; loadProjectIntoEditors(getCurrent()); };
+
+  // Autosave on input
+  ;[htmlEl, cssEl, jsEl].forEach(el=> el.addEventListener('input', autosave));
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e)=>{
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+    const mod = isMac ? e.metaKey : e.ctrlKey;
+    if(mod && e.key.toLowerCase()==='s'){ e.preventDefault(); saveEditorsToCurrent(); log('ok','Saved'); }
+    if(mod && e.key==="Enter"){ e.preventDefault(); run(); }
+  });
+
+  // --- Init ---
+  loadAll();
+  if(!state.projects.length){
+    createProject({ name:'Welcome', html:`<h1>Welcome 👋</h1>\n<p>This editor works fully offline.</p>`, js:`console.log('Try Ctrl/Cmd+Enter to run')` });
+  } else {
+    state.currentId = state.projects[0].id;
+    refreshProjectSelect();
+    loadProjectIntoEditors(getCurrent());
+  }
+  // First render
+  run();
+})();
+</script>
+</body>
+</html>
